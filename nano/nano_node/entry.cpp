@@ -171,6 +171,12 @@ int main (int argc, char * const * argv)
 		nano::set_active_network (parsed.value ());
 	}
 
+	if (vm.count ("daemon") > 0 && nano::get_active_network () != nano::network_type::nano_dev_network)
+	{
+		std::cerr << "WYRDCOIN only supports --network dev until its production genesis and epoch signers are configured." << std::endl;
+		return 1;
+	}
+
 	if (auto existing = vm.find ("pid_file"); existing != vm.end ())
 	{
 		auto pid_filepath = std::filesystem::path (existing->second.as<std::string> ());

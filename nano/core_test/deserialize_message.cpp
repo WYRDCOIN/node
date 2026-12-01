@@ -349,6 +349,22 @@ TEST (deserialize_message_header, invalid_network)
 	ASSERT_EQ (status, nano::deserialize_message_status::invalid_network);
 }
 
+TEST (deserialize_message_header, wyrdcoin_wire_id)
+{
+	auto const & network = nano::dev::network_params.network;
+	auto bytes = serialize_header (nano::messages::message_header{ network, nano::messages::message_type::keepalive });
+	ASSERT_EQ (bytes.size (), nano::messages::message_header::size);
+	ASSERT_EQ (bytes[0], 'W');
+	ASSERT_EQ (bytes[1], 'D');
+
+	// Same header and protocol version, but with Nano's dev wire ID.
+	bytes[0] = 'R';
+	bytes[1] = 'A';
+	auto [parsed, status] = nano::deserialize_message_header (bytes, network);
+	ASSERT_FALSE (parsed);
+	ASSERT_EQ (status, nano::deserialize_message_status::invalid_network);
+}
+
 /*
  * The protocol version in use must be at least the minimum this node supports, newer versions are accepted
  */

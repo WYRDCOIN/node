@@ -166,16 +166,16 @@ std::filesystem::path nano::working_path (nano::network_type network)
 			release_assert (false);
 			break;
 		case nano::network_type::nano_dev_network:
-			result /= "NanoDev";
+			result /= "WyrdcoinDev";
 			break;
 		case nano::network_type::nano_beta_network:
-			result /= "NanoBeta";
+			result /= "WyrdcoinBeta";
 			break;
 		case nano::network_type::nano_live_network:
-			result /= "Nano";
+			result /= "Wyrdcoin";
 			break;
 		case nano::network_type::nano_test_network:
-			result /= "NanoTest";
+			result /= "WyrdcoinTest";
 			break;
 	}
 	return result;

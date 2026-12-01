@@ -210,7 +210,7 @@ void nano::public_key::encode_account (std::ostream & os) const
 	}
 
 	// Write prefix
-	os << "nano_";
+	os << "wyrd_";
 
 	// Write encoded characters
 	os.write (encoded.data (), encoded.size ());
@@ -237,7 +237,7 @@ std::string nano::public_key::to_node_id () const
 
 void nano::public_key::encode_node_id (std::ostream & os) const
 {
-	// Same encoding as account but with "node_" prefix instead of "nano_"
+	// Same encoding as account but with "node_" prefix instead of "wyrd_"
 	uint64_t check = 0;
 
 	blake2b_state hash;
@@ -268,64 +268,46 @@ bool nano::public_key::decode_node_id (std::string const & source_a)
 
 bool nano::public_key::decode_account (std::string const & source_a)
 {
-	auto error (source_a.size () < 5);
-	if (!error)
+	if (source_a.size () != 65 || (!source_a.starts_with ("wyrd_") && !source_a.starts_with ("wyrd-") && !source_a.starts_with ("node_")))
 	{
-		auto xrb_prefix (source_a[0] == 'x' && source_a[1] == 'r' && source_a[2] == 'b' && (source_a[3] == '_' || source_a[3] == '-'));
-		auto nano_prefix (source_a[0] == 'n' && source_a[1] == 'a' && source_a[2] == 'n' && source_a[3] == 'o' && (source_a[4] == '_' || source_a[4] == '-'));
-		auto node_id_prefix = (source_a[0] == 'n' && source_a[1] == 'o' && source_a[2] == 'd' && source_a[3] == 'e' && source_a[4] == '_');
-		error = (xrb_prefix && source_a.size () != 64) || (nano_prefix && source_a.size () != 65);
-		if (!error)
-		{
-			if (xrb_prefix || nano_prefix || node_id_prefix)
-			{
-				auto i (source_a.begin () + (xrb_prefix ? 4 : 5));
-				if (*i == '1' || *i == '3')
-				{
-					nano::uint512_t number_l;
-					for (auto j (source_a.end ()); !error && i != j; ++i)
-					{
-						uint8_t character (*i);
-						error = character < 0x30 || character >= 0x80;
-						if (!error)
-						{
-							uint8_t byte (account_decode (character));
-							error = byte == '~';
-							if (!error)
-							{
-								number_l <<= 5;
-								number_l += byte;
-							}
-						}
-					}
-					if (!error)
-					{
-						nano::public_key temp = (number_l >> 40).convert_to<nano::uint256_t> ();
-						uint64_t check (number_l & static_cast<uint64_t> (0xffffffffff));
-						uint64_t validation (0);
-						blake2b_state hash;
-						blake2b_init (&hash, 5);
-						blake2b_update (&hash, temp.bytes.data (), temp.bytes.size ());
-						blake2b_final (&hash, reinterpret_cast<uint8_t *> (&validation), 5);
-						error = check != validation;
-						if (!error)
-						{
-							*this = temp;
-						}
-					}
-				}
-				else
-				{
-					error = true;
-				}
-			}
-			else
-			{
-				error = true;
-			}
-		}
+		return true;
 	}
-	return error;
+	auto i = source_a.begin () + 5;
+	if (*i != '1' && *i != '3')
+	{
+		return true;
+	}
+
+	nano::uint512_t number_l;
+	for (; i != source_a.end (); ++i)
+	{
+		uint8_t character (*i);
+		if (character < 0x30 || character >= 0x80)
+		{
+			return true;
+		}
+		uint8_t byte (account_decode (character));
+		if (byte == '~')
+		{
+			return true;
+		}
+		number_l <<= 5;
+		number_l += byte;
+	}
+
+	nano::public_key temp = (number_l >> 40).convert_to<nano::uint256_t> ();
+	uint64_t check (number_l & static_cast<uint64_t> (0xffffffffff));
+	uint64_t validation (0);
+	blake2b_state hash;
+	blake2b_init (&hash, 5);
+	blake2b_update (&hash, temp.bytes.data (), temp.bytes.size ());
+	blake2b_final (&hash, reinterpret_cast<uint8_t *> (&validation), 5);
+	if (check != validation)
+	{
+		return true;
+	}
+	*this = temp;
+	return false;
 }
 
 /*

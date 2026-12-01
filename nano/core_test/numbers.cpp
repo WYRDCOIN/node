@@ -531,11 +531,13 @@ TEST (numbers, uint256_union_big_endian_union_function)
 	ASSERT_EQ (nano::uint512_t (1), bytes2.number ());
 }
 
-TEST (numbers, uint256_union_decode_nano_variant)
+TEST (numbers, account_rejects_upstream_prefixes)
 {
 	nano::account key;
-	ASSERT_FALSE (key.decode_account ("xrb_1111111111111111111111111111111111111111111111111111hifc8npp"));
-	ASSERT_FALSE (key.decode_account ("nano_1111111111111111111111111111111111111111111111111111hifc8npp"));
+	auto payload = key.to_account ().substr (5);
+	ASSERT_FALSE (key.decode_account ("wyrd_" + payload));
+	ASSERT_TRUE (key.decode_account ("nano_" + payload));
+	ASSERT_TRUE (key.decode_account ("xrb_" + payload));
 }
 
 /**
@@ -547,7 +549,7 @@ TEST (numbers, uint256_union_key_is_not_updated_on_checksum_error)
 {
 	nano::account key;
 	ASSERT_EQ (key, 0);
-	bool result = key.decode_account ("nano_3e3j5tkog48pnny9dmfzj1r16pg8t1e76dz5tmac6iq689wyjfpiij4txtd1");
+	bool result = key.decode_account ("wyrd_3e3j5tkog48pnny9dmfzj1r16pg8t1e76dz5tmac6iq689wyjfpiij4txtd1");
 	ASSERT_EQ (key, 0);
 	ASSERT_TRUE (result);
 }
@@ -559,13 +561,8 @@ TEST (numbers, uint256_union_account_transcode)
 	ASSERT_FALSE (value.decode_account (text));
 	ASSERT_EQ (nano::dev::genesis_key.pub, value);
 
-	/*
-	 * Handle different offsets for the underscore separator
-	 * for "xrb_" prefixed and "nano_" prefixed accounts
-	 */
-	unsigned offset = (text.front () == 'x') ? 3 : 4;
-	ASSERT_EQ ('_', text[offset]);
-	text[offset] = '-';
+	ASSERT_TRUE (text.starts_with ("wyrd_"));
+	text[4] = '-';
 	nano::account value2;
 	ASSERT_FALSE (value2.decode_account (text));
 	ASSERT_EQ (value, value2);
@@ -578,12 +575,8 @@ TEST (numbers, uint256_union_account_encode_lex)
 	auto min_text (min.to_account ());
 	auto max_text (max.to_account ());
 
-	/*
-	 * Handle different lengths for "xrb_" prefixed and "nano_" prefixed accounts
-	 */
-	unsigned length = (min_text.front () == 'x') ? 64 : 65;
-	ASSERT_EQ (length, min_text.size ());
-	ASSERT_EQ (length, max_text.size ());
+	ASSERT_EQ (65, min_text.size ());
+	ASSERT_EQ (65, max_text.size ());
 
 	auto previous (min_text);
 	for (auto i (1); i != 1000; ++i)
@@ -609,18 +602,8 @@ TEST (numbers, uint256_union_account_encode_lex)
 TEST (numbers, uint256_union_bounds)
 {
 	nano::account key;
-	std::string bad1 (64, '\x000');
-	bad1[0] = 'x';
-	bad1[1] = 'r';
-	bad1[2] = 'b';
-	bad1[3] = '-';
-	ASSERT_TRUE (key.decode_account (bad1));
-	std::string bad2 (64, '\x0ff');
-	bad2[0] = 'x';
-	bad2[1] = 'r';
-	bad2[2] = 'b';
-	bad2[3] = '-';
-	ASSERT_TRUE (key.decode_account (bad2));
+	ASSERT_TRUE (key.decode_account ("wyrd_1" + std::string (59, '\x00')));
+	ASSERT_TRUE (key.decode_account ("wyrd_1" + std::string (59, '\xff')));
 }
 
 TEST (numbers, uint64_t_parse)
@@ -744,10 +727,6 @@ TEST (numbers, account_encode_zero)
 	number0.encode_account (stream);
 	auto str0 = stream.str ();
 
-	/*
-	 * Handle different lengths for "xrb_" prefixed and "nano_" prefixed accounts
-	 */
-	ASSERT_EQ ((str0.front () == 'x') ? 64 : 65, str0.size ());
 	ASSERT_EQ (65, str0.size ());
 	nano::account number1;
 	ASSERT_FALSE (number1.decode_account (str0));
@@ -762,10 +741,7 @@ TEST (numbers, account_encode_all)
 	number0.encode_account (stream);
 	auto str0 = stream.str ();
 
-	/*
-	 * Handle different lengths for "xrb_" prefixed and "nano_" prefixed accounts
-	 */
-	ASSERT_EQ ((str0.front () == 'x') ? 64 : 65, str0.size ());
+	ASSERT_EQ (65, str0.size ());
 	nano::account number1;
 	ASSERT_FALSE (number1.decode_account (str0));
 	ASSERT_EQ (number0, number1);
@@ -785,19 +761,19 @@ TEST (numbers, account_encode_fail)
 TEST (numbers, account_known_addresses)
 {
 	nano::account account1{ "0000000000000000000000000000000000000000000000000000000000000000" };
-	ASSERT_EQ (account1.to_account (), "nano_1111111111111111111111111111111111111111111111111111hifc8npp");
+	ASSERT_EQ (account1.to_account (), "wyrd_1111111111111111111111111111111111111111111111111111hifc8npp");
 
 	nano::account account2{ "B0311EA55708D6A53C75CDBF88300259C6D018522FE3D4D0A242E431F9E8B6D0" };
-	ASSERT_EQ (account2.to_account (), "nano_3e3j5tkog48pnny9dmfzj1r16pg8t1e76dz5tmac6iq689wyjfpiij4txtdo");
+	ASSERT_EQ (account2.to_account (), "wyrd_3e3j5tkog48pnny9dmfzj1r16pg8t1e76dz5tmac6iq689wyjfpiij4txtdo");
 
 	nano::account account3{ "45C6FF9D1706D61F0821327752671BDA9F9ED2DA40326B01935AB566FB9E08ED" };
-	ASSERT_EQ (account3.to_account (), "nano_1jg8zygjg3pp5w644emqcbmjqpnzmubfni3kfe1s8pooeuxsw49fdq1mco9j");
+	ASSERT_EQ (account3.to_account (), "wyrd_1jg8zygjg3pp5w644emqcbmjqpnzmubfni3kfe1s8pooeuxsw49fdq1mco9j");
 
 	nano::account account4{ "E89208DD038FBB269987689621D52292AE9C35941A7484756ECCED92A65093BA" };
-	ASSERT_EQ (account4.to_account (), "nano_3t6k35gi95xu6tergt6p69ck76ogmitsa8mnijtpxm9fkcm736xtoncuohr3");
+	ASSERT_EQ (account4.to_account (), "wyrd_3t6k35gi95xu6tergt6p69ck76ogmitsa8mnijtpxm9fkcm736xtoncuohr3");
 
 	nano::account account5{ "FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF" };
-	ASSERT_EQ (account5.to_account (), "nano_3zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzc3yoon41");
+	ASSERT_EQ (account5.to_account (), "wyrd_3zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzc3yoon41");
 }
 
 TEST (numbers, balance_formatting_encode_balance)
