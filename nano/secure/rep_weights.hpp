@@ -59,7 +59,7 @@ public:
 	nano::uint128_t get_weight_unused () const;
 
 	/* Release asserts that committed and unused weight add up to the whole supply, that `burn_balance` is counted as unused and that the cached weights do not exceed the committed weight */
-	void verify_consistency (nano::uint128_t burn_balance) const;
+	void verify_consistency (nano::uint128_t burn_balance, nano::uint128_t total_supply) const;
 
 private:
 	nano::store::ledger::rep_weight_view & rep_weight_store;

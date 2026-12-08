@@ -1309,7 +1309,7 @@ TEST (ledger, weights_snapshot_send_change)
 	ASSERT_EQ (0, ledger.weight (rep2.pub));
 	ASSERT_EQ (committed_before, ledger.rep_weights.get_weight_committed ());
 	ASSERT_EQ (unused_before, ledger.rep_weights.get_weight_unused ());
-	ledger.rep_weights.verify_consistency (0);
+	ledger.rep_weights.verify_consistency (0, nano::dev::constants.genesis_amount);
 }
 
 /*
@@ -1431,7 +1431,7 @@ TEST (ledger, weights_all_block_types)
 		// Whatever no account holds is pending, and pending weight is unused
 		ASSERT_EQ (balances, ledger_l.rep_weights.get_weight_committed ());
 		ASSERT_EQ (unused_initial + (total - balances), ledger_l.rep_weights.get_weight_unused ());
-		ledger_l.rep_weights.verify_consistency (0);
+		ledger_l.rep_weights.verify_consistency (0, total);
 	};
 
 	auto send1 = builder.send ()
@@ -1953,7 +1953,7 @@ TEST (ledger, rep_weights_move_add_sub)
 		ASSERT_EQ (held, store->rep_weight.count (txn));
 		ASSERT_EQ (weight1 + weight2, rep_weights.get_weight_committed ());
 		ASSERT_EQ (supply - weight1 - weight2, rep_weights.get_weight_unused ());
-		rep_weights.verify_consistency (0);
+		rep_weights.verify_consistency (0, supply);
 	};
 	expect (100, 50);
 
@@ -2290,11 +2290,11 @@ TEST (ledger_DeathTest, rep_weights_verify_consistency_supply)
 	// Committed and unused weight make up the whole supply, so the check passes
 	rep_weights.put (1, 100);
 	rep_weights.put_unused (supply - 100);
-	rep_weights.verify_consistency (0);
+	rep_weights.verify_consistency (0, supply);
 
 	// One more loaded weight puts the totals above the supply
 	rep_weights.put (2, 100);
-	ASSERT_DEATH_IF_SUPPORTED (rep_weights.verify_consistency (0), "total_weight == ");
+	ASSERT_DEATH_IF_SUPPORTED (rep_weights.verify_consistency (0, supply), "total weight does not match supply");
 }
 
 /*
@@ -2309,10 +2309,10 @@ TEST (ledger_DeathTest, rep_weights_verify_consistency_burn)
 
 	// The whole supply is committed, which is consistent as long as nothing is burned
 	rep_weights.put (1, std::numeric_limits<nano::uint128_t>::max ());
-	rep_weights.verify_consistency (0);
+	rep_weights.verify_consistency (0, std::numeric_limits<nano::uint128_t>::max ());
 
 	// A burned balance would have to be part of the committed weight
-	ASSERT_DEATH_IF_SUPPORTED (rep_weights.verify_consistency (1), "weight_committed <= expected_total");
+	ASSERT_DEATH_IF_SUPPORTED (rep_weights.verify_consistency (1, std::numeric_limits<nano::uint128_t>::max ()), "weight_committed <= expected_total");
 }
 
 TEST (ledger, double_open)

@@ -89,12 +89,12 @@ void nano::ledger::seed_genesis (nano::store::ledger_store & store, nano::store:
 	/* head */ constants.genesis->hash (),
 	/* representative */ constants.genesis->account (),
 	/* open_block */ constants.genesis->hash (),
-	/* balance */ std::numeric_limits<nano::uint128_t>::max (),
+	/* balance */ constants.genesis_amount,
 	/* modified */ nano::seconds_since_epoch (),
 	/* block_count */ 1,
 	/* epoch */ nano::epoch::epoch_0 });
 
-	store.rep_weight.put (txn, constants.genesis->account (), std::numeric_limits<nano::uint128_t>::max ());
+	store.rep_weight.put (txn, constants.genesis->account (), constants.genesis_amount);
 
 	if (options.enable_pruning)
 	{
@@ -324,7 +324,7 @@ void nano::ledger::initialize ()
 	{
 		logger.debug (nano::log::type::ledger, "Verifying total weights consistency...");
 
-		rep_weights.verify_consistency (static_cast<nano::uint128_t> (burned_balance));
+		rep_weights.verify_consistency (static_cast<nano::uint128_t> (burned_balance), constants.genesis_amount);
 
 		logger.debug (nano::log::type::ledger, "Total weights consistency verified");
 	}
@@ -347,7 +347,7 @@ void nano::ledger::initialize ()
 
 void nano::ledger::verify_consistency (secure::transaction const & transaction) const
 {
-	rep_weights.verify_consistency (0); // It's impractical to recompute burned weight, so we skip it here
+	rep_weights.verify_consistency (0, constants.genesis_amount); // It's impractical to recompute burned weight, so we skip it here
 }
 
 bool nano::ledger::block_uncemented (secure::transaction const & transaction, nano::block_hash const & hash) const

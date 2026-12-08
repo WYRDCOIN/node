@@ -15,7 +15,7 @@ namespace
 {
 char const * dev_private_key_data = "184FBF7A757BF58B623ABD54122D51395BE7C099F440AC5A12CDF753A2DD6608"; // wyrd_3is3ai76y7oiurtmsmrhkdj1994dumsqa4my4w6j3gkhy1mbhdri6s8haiaa
 char const * dev_public_key_data = "C321440A4F16B0DE353CCF0F92E2039C4BDCF3740A7E170910BA4FF02697AF10"; // wyrd_3is3ai76y7oiurtmsmrhkdj1994dumsqa4my4w6j3gkhy1mbhdri6s8haiaa
-char const * beta_public_key_data = "259A438A8F9F9226130C84D902C237AF3E57C0981C7D709C288046B110D8C8AC"; // wyrd_1betagoxpxwykx4kw86dnhosc8t3s7ix8eeentwkcg1hbpez1outjrcyg4n1
+char const * beta_public_key_data = "94ABA650FF213A3C811BA85692E63E13DE135FD304375BE88EBFA0F134591CC8"; // wyrd_377dnsahyabt9k1jqc4pkdm5w6yy4fhx833qdhnaxhx1y6t7k98afuymtsd9
 char const * live_public_key_data = "E89208DD038FBB269987689621D52292AE9C35941A7484756ECCED92A65093BA"; // wyrd_3t6k35gi95xu6tergt6p69ck76ogmitsa8mnijtpxm9fkcm736xtoncuohr3
 std::string const test_public_key_data = nano::env::get ("NANO_TEST_GENESIS_PUB").value_or ("45C6FF9D1706D61F0821327752671BDA9F9ED2DA40326B01935AB566FB9E08ED"); // wyrd_1jg8zygjg3pp5w644emqcbmjqpnzmubfni3kfe1s8pooeuxsw49fdq1mco9j
 
@@ -29,13 +29,13 @@ char const * dev_genesis_data = R"%%%({
 })%%%";
 
 char const * beta_genesis_data = R"%%%({
-	"type": "open",
-	"source": "259A438A8F9F9226130C84D902C237AF3E57C0981C7D709C288046B110D8C8AC",	
-	"representative": "wyrd_1betag7az9wk6rbis38s1d35hdsycz1bi95xg4g4j148p6afjk7embcurda4",
-	"account": "wyrd_1betag7az9wk6rbis38s1d35hdsycz1bi95xg4g4j148p6afjk7embcurda4",
-	"work": "e87a3ce39b43b84c",
-	"signature": "BC588273AC689726D129D3137653FB319B6EE6DB178F97421D11D075B46FD52B6748223C8FF4179399D35CB1A8DF36F759325BD2D3D4504904321FAFB71D7602"
-	})%%%";
+  "type": "open",
+  "source": "94ABA650FF213A3C811BA85692E63E13DE135FD304375BE88EBFA0F134591CC8",
+  "representative": "wyrd_377dnsahyabt9k1jqc4pkdm5w6yy4fhx833qdhnaxhx1y6t7k98afuymtsd9",
+  "account": "wyrd_377dnsahyabt9k1jqc4pkdm5w6yy4fhx833qdhnaxhx1y6t7k98afuymtsd9",
+  "work": "f7c78c7af02640ac",
+  "signature": "9D2B1A51FDB71819B164B4352C486B10696794C0800C047C0FA0222C13B698E8DF33E3618A754D5F6B56E75BBF71B8526095B0F42A1206C5841C73806B547C07"
+})%%%";
 
 char const * live_genesis_data = R"%%%({
 	"type": "open",
@@ -54,6 +54,16 @@ std::string const test_genesis_data = nano::env::get ("NANO_TEST_GENESIS_BLOCK")
 	"work": "bc1ef279c1a34eb1",
 	"signature": "15049467CAEE3EC768639E8E35792399B6078DA763DA4EBA8ECAD33B0EDC4AF2E7403893A5A602EB89B978DABEF1D6606BB00F3C0EE11449232B143B6E07170E"
     })%%%");
+
+/*
+ * Initial supply per network, in decimal raw nano units. Dev, test and live
+ * keep the upstream maximum uint128; beta carries the fixed WYRDCOIN supply
+ * of 100,000,000 nano (10^38 raw).
+ */
+char const * dev_genesis_balance_data = "340282366920938463463374607431768211455";
+char const * beta_genesis_balance_data = "100000000000000000000000000000000000000";
+char const * live_genesis_balance_data = "340282366920938463463374607431768211455";
+char const * test_genesis_balance_data = "340282366920938463463374607431768211455";
 
 std::shared_ptr<nano::block> parse_block_from_genesis_data (std::string const & genesis_data_a)
 {
@@ -131,9 +141,27 @@ nano::ledger_constants::ledger_constants (nano::network_type network_type) :
 	genesis_amount{ std::numeric_limits<nano::uint128_t>::max () },
 	burn_account{ nano::account{ 0 } }
 {
+	switch (network_type)
+	{
+		case nano::network_type::nano_dev_network:
+			genesis_amount = nano::uint128_t (dev_genesis_balance_data);
+			break;
+		case nano::network_type::nano_beta_network:
+			genesis_amount = nano::uint128_t (beta_genesis_balance_data);
+			break;
+		case nano::network_type::nano_live_network:
+			genesis_amount = nano::uint128_t (live_genesis_balance_data);
+			break;
+		case nano::network_type::nano_test_network:
+			genesis_amount = nano::uint128_t (test_genesis_balance_data);
+			break;
+		default:
+			release_assert (false, "invalid network");
+	}
+
 	nano_beta_genesis->sideband_set (nano::block_sideband{
 	/* account */ nano_beta_genesis->account_field ().value (),
-	/* balance (amount) */ nano::amount{ std::numeric_limits<nano::uint128_t>::max () },
+	/* balance (amount) */ nano::amount{ genesis_amount },
 	/* height */ uint64_t{ 1 },
 	/* local_timestamp */ 0,
 	/* epoch */ nano::epoch::epoch_0,
@@ -145,7 +173,7 @@ nano::ledger_constants::ledger_constants (nano::network_type network_type) :
 
 	nano_dev_genesis->sideband_set (nano::block_sideband{
 	/* account */ nano_dev_genesis->account_field ().value (),
-	/* balance (amount) */ nano::amount{ std::numeric_limits<nano::uint128_t>::max () },
+	/* balance (amount) */ nano::amount{ genesis_amount },
 	/* height */ uint64_t{ 1 },
 	/* local_timestamp */ 0,
 	/* epoch */ nano::epoch::epoch_0,
@@ -157,7 +185,7 @@ nano::ledger_constants::ledger_constants (nano::network_type network_type) :
 
 	nano_live_genesis->sideband_set (nano::block_sideband{
 	/* account */ nano_live_genesis->account_field ().value (),
-	/* balance (amount) */ nano::amount{ std::numeric_limits<nano::uint128_t>::max () },
+	/* balance (amount) */ nano::amount{ genesis_amount },
 	/* height */ uint64_t{ 1 },
 	/* local_timestamp */ 0,
 	/* epoch */ nano::epoch::epoch_0,
@@ -169,7 +197,7 @@ nano::ledger_constants::ledger_constants (nano::network_type network_type) :
 
 	nano_test_genesis->sideband_set (nano::block_sideband{
 	/* account */ nano_test_genesis->account_field ().value (),
-	/* balance (amount) */ nano::amount{ std::numeric_limits<nano::uint128_t>::max () },
+	/* balance (amount) */ nano::amount{ genesis_amount },
 	/* height */ uint64_t{ 1 },
 	/* local_timestamp */ 0,
 	/* epoch */ nano::epoch::epoch_0,

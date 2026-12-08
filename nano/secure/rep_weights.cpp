@@ -145,14 +145,14 @@ void nano::rep_weights::append_from (nano::rep_weights const & other)
 	weight_unused += other.weight_unused;
 }
 
-void nano::rep_weights::verify_consistency (nano::uint128_t const burn_balance) const
+void nano::rep_weights::verify_consistency (nano::uint128_t const burn_balance, nano::uint128_t const total_supply) const
 {
 	std::shared_lock guard{ mutex };
 
 	auto const total_weight = weight_committed + weight_unused;
-	release_assert (total_weight == std::numeric_limits<nano::uint128_t>::max (), "total weight exceeds maximum value", to_string (weight_committed) + " + " + to_string (weight_unused));
+	release_assert (total_weight == total_supply, "total weight does not match supply", to_string (weight_committed) + " + " + to_string (weight_unused) + " != " + to_string (total_supply));
 
-	auto const expected_total = std::numeric_limits<nano::uint128_t>::max () - burn_balance;
+	auto const expected_total = total_supply - burn_balance;
 	release_assert (weight_committed <= expected_total, "total weight does not match expected value accounting for burn", to_string (weight_committed) + " + " + to_string (weight_unused) + " != " + to_string (expected_total) + " (burn: " + to_string (burn_balance) + ")");
 
 	auto const cached_weight = std::accumulate (rep_amounts.begin (), rep_amounts.end (), nano::uint256_t{ 0 }, [] (nano::uint256_t sum, const auto & entry) {

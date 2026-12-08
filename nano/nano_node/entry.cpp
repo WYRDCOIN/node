@@ -142,7 +142,8 @@ int main (int argc, char * const * argv)
 		("address_column", boost::program_options::value<std::string> (), "Defines which column the addresses are located, 0 indexed (check --debug_output_last_backtrace_dump output)")
 		("silent", "Silent command execution")
 		("pid_file", boost::program_options::value<std::string> ()->implicit_value ("nano_node.pid"), "Write process ID to file. Optional path argument, defaults to nano_node.pid in current directory")
-		("runtime_info_file", boost::program_options::value<std::string> ()->implicit_value ("runtime_info.json"), "Write runtime info JSON with ports to file. Optional path argument, defaults to runtime_info.json in current directory");
+		("runtime_info_file", boost::program_options::value<std::string> ()->implicit_value ("runtime_info.json"), "Write runtime info JSON with ports to file. Optional path argument, defaults to runtime_info.json in current directory")
+		("balance", boost::program_options::value<std::string> (), "Defines the initial <balance> for --debug_bootstrap_generate in decimal raw units; skips the distribution sequence (default maximum uint128)");
 	// clang-format on
 	nano::add_node_options (description);
 	nano::add_node_flag_options (description);
@@ -171,9 +172,12 @@ int main (int argc, char * const * argv)
 		nano::set_active_network (parsed.value ());
 	}
 
-	if (vm.count ("daemon") > 0 && nano::get_active_network () != nano::network_type::nano_dev_network)
+	auto const active_network = nano::get_active_network ();
+	if (
+		vm.count ("daemon") > 0 && active_network != nano::network_type::nano_dev_network &&
+		active_network != nano::network_type::nano_beta_network)
 	{
-		std::cerr << "WYRDCOIN only supports --network dev until its production genesis and epoch signers are configured." << std::endl;
+		std::cerr << "WYRDCOIN only supports --network dev and beta until its production genesis and epoch signers are configured." << std::endl;
 		return 1;
 	}
 
@@ -395,22 +399,49 @@ int main (int argc, char * const * argv)
 								  << "Account: " << rep.pub.to_account () << "\n";
 					}
 					nano::uint128_t balance (std::numeric_limits<nano::uint128_t>::max ());
-					nano::open_block genesis_block (reinterpret_cast<nano::block_hash const &> (genesis.pub), genesis.pub, genesis.pub, genesis.prv, genesis.pub, *work.generate (nano::work_version::work_1, genesis.pub, network_params.work.epoch_1));
-					std::cout << genesis_block.to_json ();
-					std::cout.flush ();
-					nano::block_hash previous (genesis_block.hash ());
-					for (auto i (0); i != 8; ++i)
+					auto const balance_it = vm.find ("balance");
+					bool const fixed_balance = balance_it != vm.end () && !balance_it->second.as<std::string> ().empty ();
+					bool balance_valid = !fixed_balance;
+					if (fixed_balance)
 					{
-						nano::uint128_t yearly_distribution (nano::uint128_t (1) << (127 - (i == 7 ? 6 : i)));
-						auto weekly_distribution (yearly_distribution / 52);
-						for (auto j (0); j != 52; ++j)
+						try
 						{
-							debug_assert (balance > weekly_distribution);
-							balance = balance < (weekly_distribution * 2) ? 0 : balance - weekly_distribution;
-							nano::send_block send (previous, landing.pub, balance, genesis.prv, genesis.pub, *work.generate (nano::work_version::work_1, previous, network_params.work.epoch_1));
-							previous = send.hash ();
-							std::cout << send.to_json ();
-							std::cout.flush ();
+							balance = nano::uint128_t (balance_it->second.as<std::string> ());
+							balance_valid = balance > 0;
+						}
+						catch (std::exception const &)
+						{
+							std::cerr << "Invalid balance\n";
+						}
+						if (!balance_valid)
+						{
+							std::cerr << "Balance must be a positive integer\n";
+							result = -1;
+						}
+					}
+					if (balance_valid)
+					{
+						nano::open_block genesis_block (reinterpret_cast<nano::block_hash const &> (genesis.pub), genesis.pub, genesis.pub, genesis.prv, genesis.pub, *work.generate (nano::work_version::work_1, genesis.pub, network_params.work.epoch_1));
+						std::cout << genesis_block.to_json ();
+						std::cout.flush ();
+						// A fixed balance carries the full supply in the genesis block, so no distribution sequence is generated
+						if (!fixed_balance)
+						{
+							nano::block_hash previous (genesis_block.hash ());
+							for (auto i (0); i != 8; ++i)
+							{
+								nano::uint128_t yearly_distribution (nano::uint128_t (1) << (127 - (i == 7 ? 6 : i)));
+								auto weekly_distribution (yearly_distribution / 52);
+								for (auto j (0); j != 52; ++j)
+								{
+									debug_assert (balance > weekly_distribution);
+									balance = balance < (weekly_distribution * 2) ? 0 : balance - weekly_distribution;
+									nano::send_block send (previous, landing.pub, balance, genesis.prv, genesis.pub, *work.generate (nano::work_version::work_1, previous, network_params.work.epoch_1));
+									previous = send.hash ();
+									std::cout << send.to_json ();
+									std::cout.flush ();
+								}
+							}
 						}
 					}
 				}
