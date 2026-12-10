@@ -2,18 +2,56 @@
 #include <nano/lib/network_formatting.hpp>
 #include <nano/lib/thread_roles.hpp>
 #include <nano/lib/threading.hpp>
+#include <nano/node/endpoint.hpp>
 #include <nano/node/network.hpp>
 #include <nano/node/network_reachout.hpp>
 #include <nano/node/node.hpp>
 #include <nano/node/nodeconfig.hpp>
 #include <nano/node/peer_history.hpp>
 #include <nano/node/transport/formatting.hpp>
+#include <nano/node/transport/transport.hpp>
+
+#include <boost/asio/ip/address_v4.hpp>
 
 using namespace std::chrono_literals;
 
 namespace
 {
 auto constexpr preconfigured_log_interval = 1h;
+
+// Parses a preconfigured peer entry that carries an unambiguous explicit port:
+// a bracketed IPv6 literal ("[::1]:54000") or an IPv4 literal ("192.0.2.1:54000").
+// Bare IPv6 literals ("::1") and hostnames are left to the caller, which
+// resolves them against the network's default peering port as before.
+std::optional<nano::endpoint> parse_peer_endpoint (std::string const & peer)
+{
+	auto address_text = peer;
+	if (!address_text.empty () && address_text.front () == '[')
+	{
+		auto const close = address_text.find (']');
+		if (close == std::string::npos || close + 1 >= address_text.size () || address_text[close + 1] != ':')
+		{
+			return std::nullopt;
+		}
+		address_text.erase (close, 1); // drop the closing bracket
+		address_text.erase (0, 1); // drop the opening bracket
+	}
+	else
+	{
+		auto const colon = address_text.rfind (':');
+		if (colon == std::string::npos || colon == 0)
+		{
+			return std::nullopt;
+		}
+		boost::system::error_code ec;
+		boost::asio::ip::make_address_v4 (address_text.substr (0, colon), ec);
+		if (ec)
+		{
+			return std::nullopt;
+		}
+	}
+	return nano::parse_endpoint (address_text);
+}
 }
 
 nano::network_reachout::network_reachout (nano::node & node_a) :
@@ -230,28 +268,37 @@ void nano::network_reachout::reachout_preconfigured ()
 
 	for (auto const & peer : node.config.preconfigured_peers)
 	{
-		reachout (peer, node.network_params.network.default_node_port, [node_l = node.shared_from_this (), peer] (nano::tcp_endpoint const & endpoint, std::error_code ec) {
-			auto should_log = [node_l, &peer] (bool success) {
-				auto logs = node_l->network_reachout.preconfigured_logs.lock ();
-				return (*logs)[peer].should_log (success);
-			};
-
+		auto const log_connection_result = [node_l = node.shared_from_this (), peer] (nano::tcp_endpoint const & endpoint, std::error_code ec)
+		{
+			auto logs = node_l->network_reachout.preconfigured_logs.lock ();
+			if (!(*logs)[peer].should_log (!ec))
+			{
+				return;
+			}
 			if (ec)
 			{
 				// Log connection failures to explicitly configured peers, so misconfiguration is visible
-				if (should_log (false))
-				{
-					node_l->logger.warn (nano::log::type::network, "Failed to connect to preconfigured peer '{}' ({}): {}", peer, endpoint, ec.message ());
-				}
+				node_l->logger.warn (nano::log::type::network, "Failed to connect to preconfigured peer '{}' ({}): {}", peer, endpoint, ec.message ());
 			}
 			else
 			{
-				if (should_log (true))
-				{
-					node_l->logger.info (nano::log::type::network, "Connected to preconfigured peer '{}' ({})", peer, endpoint);
-				}
+				node_l->logger.info (nano::log::type::network, "Connected to preconfigured peer '{}' ({})", peer, endpoint);
 			}
-		});
+		};
+
+		// An entry with an explicit, unambiguous port ("[::1]:54000" or
+		// "192.0.2.1:54000") dials that endpoint directly, which lets several
+		// nodes share a host on different peering ports; hostnames and bare
+		// IPv6 literals keep the historical behavior of resolving to the
+		// network's default port.
+		if (auto const endpoint = parse_peer_endpoint (peer))
+		{
+			node.network.tcp_channels.start_tcp (nano::transport::map_endpoint_to_v6 (*endpoint), log_connection_result);
+		}
+		else
+		{
+			reachout (peer, node.network_params.network.default_node_port, log_connection_result);
+		}
 	}
 }
 
